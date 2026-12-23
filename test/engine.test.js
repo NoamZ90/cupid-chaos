@@ -43,12 +43,13 @@ test('רצף נשבר בטעות', () => {
   assert.equal(g.P(0).streak, 0); assert.equal(g.P(0).last.broke, true); assert.equal(g.P(1).streak, 3);
   assert.deepEqual(Object.keys(g.P(0).cards), ['double', 'steal']); assert.throws(() => g.act(0, { t: 'card', card: 'shield' }), /לא מוכר/);
 });
-test('כפול או כלום: רק לפני החשיפה, פעם אחת, מוכפל', () => {
-  const g = game(many(3)); g.toIntro(); g.act(0, { t: 'card', card: 'double' }); g.next();
+test('כפול או כלום: רק לפני החשיפה, שלוש פעמים, מוכפל', () => {
+  const g = game(many(5)); g.toIntro(); g.act(0, { t: 'card', card: 'double' }); g.next();
   assert.throws(() => g.act(1, { t: 'card', card: 'double' }), /לפני/);
   g.wait(G.REVEAL_MS); g.act(0, { t: 'answer', i: 1 }); g.finish(); assert.equal(g.P(0).score, 2000);
-  assert.throws(() => g.act(0, { t: 'card', card: 'double' }), /נוצל/);
   g.play([1]); assert.equal(g.P(0).score, 3000);
+  g.act(0, { t: 'card', card: 'double' }); assert.throws(() => g.act(0, { t: 'card', card: 'double' }), /דרוך/); g.play([0]); assert.equal(g.P(0).score, 3000);
+  g.act(0, { t: 'card', card: 'double' }); g.play([0]); assert.equal(g.P(0).cards.double, 0); assert.throws(() => g.act(0, { t: 'card', card: 'double' }), /ניצלת/);
 });
 test('זהב מכפיל, וקלף מכפיל אותו שוב', () => {
   const g = game([Q('a', { type: 'gold' })]); g.toIntro(); g.act(0, { t: 'card', card: 'double' }); g.play([1, 1]);
@@ -58,7 +59,7 @@ test('גניבה: 200 מהמוביל, לא מהמקום הראשון, לא מת�
   const g = game(many(2)); assert.throws(() => g.act(0, { t: 'card', card: 'steal' }));
   g.play([1]); assert.throws(() => g.act(0, { t: 'card', card: 'steal' }), /מהמקום הראשון/);
   g.act(1, { t: 'card', card: 'steal' }); assert.deepEqual([g.P(0).score, g.P(1).score], [800, 200]);
-  assert.throws(() => g.act(1, { t: 'card', card: 'steal' }), /נוצל/);
+  assert.throws(() => g.act(1, { t: 'card', card: 'steal' }), /כבר גנבת/);
   g.host({ t: 'adjust', pid: 'p0', n: -700 }); g.host({ t: 'adjust', pid: 'p1', n: -200 });
   g.act(2, { t: 'card', card: 'steal' }); assert.deepEqual([g.P(0).score, g.P(2).score], [0, 100]);
 });
@@ -102,7 +103,7 @@ test('השהיה, דילוג, לחיצה כפולה והקפצת שאלה', () =
   const g = game([...many(3), Q('x', { round: 'r7' })]); g.toIntro(); g.act(0, { t: 'card', card: 'double' }); const key = G.stageKey(g.s);
   g.host({ t: 'next', key }); g.host({ t: 'next', key }); assert.equal(g.s.phase, 'question');
   g.wait(G.REVEAL_MS + 4000); g.host({ t: 'pause' }); g.wait(99999); g.host({ t: 'resume' }); assert.equal(g.s.cur.endsAt - g.now, 16000);
-  g.host({ t: 'skip' }); assert.equal(g.P(0).cards.double, 'ready'); assert.equal(g.s.asked, 1);
+  g.host({ t: 'skip' }); assert.equal(g.P(0).cards.double, 3); assert.equal(g.s.asked, 1);
   g.host({ t: 'insert', qid: 'x' }); g.play([1]); g.toIntro(); assert.equal(g.s.cur.qid, 'x'); g.host({ t: 'mod', kind: 'gold' }); g.play([1]); assert.equal(g.P(0).score, 3000);
 });
 test('אחרי סגירת ההצבעה התשובה נחשפת לבד, והטיימר מדויק', () => {
@@ -119,12 +120,15 @@ test('גרעינר משחק: לא מתחרה בשאלה על עצמו, ועונ�
   g.open(); g.act(0, { t: 'answer', i: 2 }); g.act(1, { t: 'answer', i: 0 }); assert.equal(g.s.phase, 'question'); ans(2); assert.equal(g.s.phase, 'votes'); g.finish(); assert.equal(g.P(0).last.ok, true); assert.equal(g.P(1).last.ok, false);
   g.open(); ans(1); g.finish(); assert.equal(g.s.players.gg.score, 1000);
 });
+test('חדר מגרסה ישנה עובר לשלושה קלפים', () => {
+  const g = game(many(1)); g.P(0).cards = { double: 'armed', steal: 'used' }; G.migrate(g.s); assert.deepEqual(g.P(0).cards, { double: 2, steal: 3 }); assert.equal(g.P(0).armed, true); assert.equal(G.view(g.s, 'player', 'p0', 0).me.cards.double.state, 'armed');
+});
 test('סיום: טקס בשלבים, תארים לפי נתונים, ואיפוס', () => {
   const g = game([Q('a'), Q('b', { type: 'gold' })]); g.play([1, 0, 1]); g.play([1, 1, 0]); g.next(); g.next();
   assert.equal(g.s.phase, 'ceremony'); assert.deepEqual(G.view(g.s, 'screen', null, 0).podium, [null, null, null]); assert.equal(G.view(g.s, 'player', 'p0', 0).me.rank, null);
   g.next(); g.next(); g.next(); assert.equal(g.s.step, 3); g.wait(3000); assert.equal(g.s.step, 4); assert.equal(G.view(g.s, 'screen', null, 0).podium[0].name, 'א'); g.next();
   const t = g.s.titles.map(x => x.title); assert.ok(t.includes('אלוף שאלות הזהב')); assert.ok(!t.includes('אלוף ההימורים'));
-  g.host({ t: 'reset' }); assert.equal(g.s.phase, 'lobby'); assert.equal(g.P(0).score, 0); assert.equal(g.P(0).cards.double, 'ready'); g.toIntro();
+  g.host({ t: 'reset' }); assert.equal(g.s.phase, 'lobby'); assert.equal(g.P(0).score, 0); assert.equal(g.P(0).cards.double, 3); g.toIntro();
 });
 test('שני שחקנים בלבד לא תוקעים את הטקס; מאגר הפתיחה תקין', () => {
   const g = game([Q('a')], ['א', 'ב']); g.play([1, 0]); g.next(); g.next(); g.next(); assert.equal(g.s.step, 2);

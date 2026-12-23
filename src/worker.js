@@ -53,7 +53,7 @@ export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
-    ctx.blockConcurrencyWhile(async () => { this.s = await ctx.storage.get('state') || null; });
+    ctx.blockConcurrencyWhile(async () => { this.s = G.migrate(await ctx.storage.get('state') || null); });
   }
   exists() { return !!this.s; }
   async create(code, key, communeKey, bank, rehearsal) {

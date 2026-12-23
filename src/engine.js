@@ -11,6 +11,7 @@ const CARD_PHASES = {
   steal: ['round', 'intro', 'reveal', 'board', 'summary'],
 };
 // ההסבר בתחילת המשחק: כמה זמן מוצג כל צעד. המסך הגדול והטלפונים מתקדמים יחד
+export const CARD_USES = 3; // כמה פעמים אפשר להשתמש בכל קלף במשחק
 export class GameError extends Error {}
 const fail = m => { throw new GameError(m); };
 const stats = () => ({ answered: 0, correct: 0, ms: 0, maxStreak: 0, bet: 0, betWins: 0, gold: 0, own: 0, surprise: 0, worst: 0, know: {} });
@@ -34,7 +35,14 @@ export function resetGame(s) {
   for (const p of Object.values(s.players)) Object.assign(p, freshPlayer());
 }
 const freshPlayer = () => ({ score: 0, streak: 0, rank: 0, delta: 0, last: null, st: stats(),
-  cards: { double: 'ready', steal: 'ready' } });
+  cards: { double: CARD_USES, steal: CARD_USES }, armed: false, stoleAt: null });
+// חדר שנפתח בגרסה קודמת, כשלכל קלף היה שימוש אחד
+export function migrate(s) {
+  for (const p of Object.values(s?.players || {})) if (typeof p.cards?.double !== 'number') {
+    p.armed = p.cards?.double === 'armed'; p.stoleAt = null; p.cards = { double: CARD_USES - (p.armed ? 1 : 0), steal: CARD_USES };
+  }
+  return s;
+}
 
 // ---------- דירוג ----------
 export function ranking(s) {
@@ -115,7 +123,7 @@ function endHowto(s) { s.step = 0; s.stepAt = null; nextQuestion(s); }
 function openQuestion(s, now) {
   const c = s.cur, q = s.questions[c.qid];
   c.total = q.time * 1000; c.opensAt = now + REVEAL_MS; c.endsAt = c.opensAt + c.total; c.left = null;
-  for (const p of Object.values(s.players)) if (p.cards.double === 'armed') { p.cards.double = 'used'; c.doubles[p.id] = true; }
+  for (const p of Object.values(s.players)) if (p.armed) { p.armed = false; c.doubles[p.id] = true; }
   s.phase = 'question';
 }
 export function closeQuestion(s, now) {
@@ -154,8 +162,8 @@ function score(s) {
   const voided = c.void || (q.type === 'majority' && !right.length);
   for (const p of Object.values(s.players)) {
     const a = c.answers[p.id], bet = Math.min(c.bets[p.id] || 0, p.score), parts = [];
-    if (isSubject(s, p)) { p.last = { ok: null, gained: 0, parts, subject: true }; if (c.doubles[p.id]) p.cards.double = 'ready'; continue; }
-    if (voided) { p.last = { ok: null, gained: 0, parts, voided: true }; if (c.doubles[p.id]) p.cards.double = 'ready'; continue; }
+    if (isSubject(s, p)) { p.last = { ok: null, gained: 0, parts, subject: true }; if (c.doubles[p.id]) p.cards.double++; continue; }
+    if (voided) { p.last = { ok: null, gained: 0, parts, voided: true }; if (c.doubles[p.id]) p.cards.double++; continue; }
     const ok = !!a && right.includes(a.i), start = p.score, old = p.streak;
     let broke = false;
     if (a) p.st.answered++;
@@ -277,9 +285,11 @@ export function playerAction(s, pid, m, now) {
 }
 export function cardBlock(s, p, card) {
   if (!CARD_PHASES[card]) return 'קלף לא מוכר';
-  if (p.cards[card] !== 'ready') return 'הקלף כבר נוצל';
+  if (card === 'double' && p.armed) return 'הקלף כבר דרוך לשאלה הבאה';
+  if (!p.cards[card]) return `ניצלת את כל ${CARD_USES} הקלפים`;
   if (!CARD_PHASES[card].includes(s.phase)) return { double: 'מפעילים לפני שהשאלה נחשפת', steal: 'זמין בין שאלות' }[card];
   if (card === 'steal') {
+    if (p.stoleAt === s.asked) return 'כבר גנבת. אפשר שוב אחרי השאלה הבאה';
     const top = Math.max(0, ...Object.values(s.players).map(x => x.score));
     if (!top) return 'עוד אין נקודות לגנוב';
     if (p.score === top) return 'אי אפשר לגנוב מהמקום הראשון';
@@ -289,9 +299,9 @@ export function cardBlock(s, p, card) {
 function useCard(s, p, card, now) {
   const why = cardBlock(s, p, card);
   if (why) fail(why);
-  if (card === 'double') { p.cards[card] = 'armed'; return [{ kind: 'card', card, name: p.name, avatar: p.avatar }]; }
+  if (card === 'double') { p.cards.double--; p.armed = true; return [{ kind: 'card', card, name: p.name, avatar: p.avatar }]; }
   const victim = ranking(s)[0], amount = Math.min(STEAL, victim.score);
-  victim.score -= amount; p.score += amount; p.cards.steal = 'used';
+  victim.score -= amount; p.score += amount; p.cards.steal--; p.stoleAt = s.asked;
   setRanks(s);
   return [{ kind: 'steal', name: p.name, avatar: p.avatar, from: victim.name, fromAvatar: victim.avatar, amount }];
 }
@@ -329,7 +339,7 @@ export function hostAction(s, m, now) {
     case 'resume': if (s.phase === 'question') resume(s, now); return [];
     case 'skip': {
       if (!['intro', 'question', 'votes'].includes(s.phase)) fail('אין שאלה לדלג עליה');
-      for (const pid in c.doubles) if (s.players[pid]) s.players[pid].cards.double = 'ready';
+      for (const pid in c.doubles) if (s.players[pid]) s.players[pid].cards.double++;
       s.asked--;
       nextQuestion(s); return [{ kind: 'skip' }];
     }
@@ -406,7 +416,7 @@ export function view(s, role, id, now) {
     const top = Math.max(0, ...Object.values(s.players).map(x => x.score));
     v.me = { ...row(p), member: pubMember(s, p.self || m?.id), subject: s.phase !== 'intro' && isSubject(s, p), score: end && s.step < 4 ? null : p.score, streak: p.streak, last: ['reveal', 'board'].includes(s.phase) ? p.last : null,
       rank: showRank ? p.rank : null, gap: showRank ? top - p.score : null, delta: p.delta,
-      cards: Object.fromEntries(Object.keys(p.cards).map(k => [k, { state: p.cards[k], why: cardBlock(s, p, k) }])),
+      cards: Object.fromEntries(Object.keys(p.cards).map(k => [k, { left: p.cards[k], state: k === 'double' && p.armed ? 'armed' : p.cards[k] ? 'ready' : 'used', why: cardBlock(s, p, k) }])),
       answer: (c && isSubject(s, p) ? c.live : c?.answers[id]?.i) ?? null, bet: c?.bets[id] ?? null, doubled: !!c?.doubles[id],
       mine: !!(c && s.questions[c.qid].type === 'adopted' && s.questions[c.qid].memberId === p.family),
       titles: end && s.step >= 5 ? s.titles.filter(t => t.pid === id) : [] };

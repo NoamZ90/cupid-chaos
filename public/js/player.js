@@ -40,8 +40,8 @@ function Cards({ v, send }) {
   const [open, set] = useState(null), c = v.me.cards;
   useEffect(() => { if (open && c[open].why) set(null); }, [v]);
   if (['lobby', 'howto', 'ceremony', 'question', 'votes', 'suspense'].includes(v.phase)) return null;
-  return html`<div class="hand">${Object.keys(CARDS).map(k => html`<button key=${k} class=${c[k].why ? 'dim' : ''} aria-label=${`${CARDS[k].name}${c[k].why ? ', ' + c[k].why : ''}`} onClick=${() => set(k)}><${PowerCard} id=${k} state=${c[k].state}/></button>`)}</div>
-    ${open && html`<div class="sheet" onClick=${e => e.target === e.currentTarget && set(null)}><div role="dialog" aria-modal="true" aria-label=${CARDS[open].name}><${PowerCard} id=${open} state=${c[open].state} big/><p class="when">${c[open].why || CARDS[open].when}</p>${!c[open].why && html`<button class="btn big" onClick=${() => { play(open === 'steal' ? 'steal' : 'card'); buzz([20, 40, 60]); send({ t: 'card', card: open }); set(null); }}>להפעיל עכשיו</button>`}<button class="link" onClick=${() => set(null)}>${c[open].why ? 'סגירה' : 'עוד לא'}</button></div></div>`}`;
+  return html`<div class="hand">${Object.keys(CARDS).map(k => html`<button key=${k} class=${c[k].why ? 'dim' : ''} aria-label=${`${CARDS[k].name}, נשארו ${c[k].left}${c[k].why ? ', ' + c[k].why : ''}`} onClick=${() => set(k)}><${PowerCard} id=${k} state=${c[k].state} left=${c[k].left}/></button>`)}</div>
+    ${open && html`<div class="sheet" onClick=${e => e.target === e.currentTarget && set(null)}><div role="dialog" aria-modal="true" aria-label=${CARDS[open].name}><${PowerCard} id=${open} state=${c[open].state} left=${c[open].left} big/><p class="when">${c[open].why || CARDS[open].when}</p>${!c[open].why && html`<button class="btn big" onClick=${() => { play(open === 'steal' ? 'steal' : 'card'); buzz([20, 40, 60]); send({ t: 'card', card: open }); set(null); }}>להפעיל עכשיו</button>`}<button class="link" onClick=${() => set(null)}>${c[open].why ? 'סגירה' : 'עוד לא'}</button></div></div>`}`;
 }
 function Result({ v }) {
   const { me, q } = v, L = me.last;
