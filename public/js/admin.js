@@ -5,6 +5,11 @@ import { TYPES } from './types.js';
 import { Stage } from './stage.js';
 import { Pad } from './player.js';
 import { Face, House, LETTERS } from './art.js';
+function NewPassword({ say }) {
+  const [x, set] = useState('');
+  return html`<form class="npw" onSubmit=${async e => { e.preventDefault(); const r = await api('password', { password: x }); if (r.token) { store.set('admin', r.token); set(''); say('הסיסמה הוחלפה. שאר המכשירים נותקו'); } else say(r.error, true); }}>
+    <label for="npw">סיסמה חדשה, לפחות 6 תווים. מוצגת על המסך בזמן ההקלדה</label><div class="row2"><input id="npw" type="text" dir="ltr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value=${x} onInput=${e => set(e.target.value)}/><button class="btn" disabled=${x.length < 6}>החלפת סיסמה</button></div></form>`;
+}
 const NOKEY = ['majority', 'live'], SIX = ['who', 'childhood', 'quote', 'majority'];
 
 async function upload(file) { // הקטנה בדפדפן לפני העלאה. הציור מחדש גם מוחק נתוני מיקום מהתמונה
@@ -77,7 +82,7 @@ function Import({ bank, load, say }) {
     ${pack && html`<div class="imp"><p>חבילת תוכן מלאה: <b>${pack.questions?.length || 0}</b> שאלות, <b>${pack.members?.length || 0}</b> גרעינרים ו-<b>${Object.keys(pack.images || {}).length}</b> תמונות.</p><p>היא תחליף את כל מה שיש כרגע במאגר.</p><button class="btn" onClick=${async () => { say('טוען…'); const r = await api('restorePack', { pack }); if (r.error) return say(r.error, true); setPack(null); say(`נטענו ${r.good} שאלות ו-${r.images} תמונות`); load(); }}>טעינת החבילה</button></div>`}
     ${p && html`<div class="imp"><p><b>${p.good}</b> שאלות תקינות${p.bad.length ? html`, <b>${p.bad.length}</b> עם בעיה` : ''}</p>${p.bad.length ? html`<ul>${p.bad.slice(0, 12).map(b => html`<li key=${b.row}>שאלה ${b.row}: ${b.why}</li>`)}</ul>` : null}<label class="chk"><input type="checkbox" checked=${rep} onChange=${e => setRep(e.target.checked)}/>להחליף את כל המאגר הקיים (${bank.questions.length} שאלות יימחקו)</label><button class="btn" disabled=${!p.good} onClick=${async () => { const r = await api('import', { list: p.list, replace: rep }); if (r.error) return say(r.error, true); set(null); say(`נוספו ${r.good} שאלות`); load(); }}>ייבוא ${p.good} שאלות</button></div>`}</section>
     <section class="rs"><h3>גיבוי</h3><div class="row2"><button class="btn ghost" onClick=${async () => { const r = await api('exportPack'); r.error ? say(r.error, true) : save('komuna-content.json', JSON.stringify(r), 'application/json'); }}>גיבוי מלא עם תמונות</button><button class="btn ghost" onClick=${() => save('komuna-questions.csv', csv(bank.questions), 'text/csv')}>הורדת CSV</button></div><p class="dimt">הגיבוי המלא מכיל תמונות ותשובות. לא להעלות אותו למקום ציבורי.</p></section>
-    <section class="rs"><h3>סיסמה</h3><button class="btn ghost" onClick=${async () => { const x = prompt('סיסמה חדשה, לפחות 6 תווים'); if (!x) return; const r = await api('password', { password: x }); r.token ? (store.set('admin', r.token), say('הסיסמה הוחלפה. שאר המכשירים נותקו')) : say(r.error, true); }}>החלפת סיסמה</button></section>`;
+    <section class="rs"><h3>סיסמה</h3><${NewPassword} say=${say}/></section>`;
 }
 function Admin() {
   const [bank, set] = useState(null), [tab, setTab] = useState('q'), [note, setNote] = useState(null);
