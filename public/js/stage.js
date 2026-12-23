@@ -80,7 +80,8 @@ function Intro({ v }) {
 const Summary = ({ v }) => html`<section class="scene sum"><h2>מי באמת מכיר את הגרעינר?</h2><ul>${v.summary.map((x, i) => { const m = v.members.find(y => y.id === x.memberId); return html`<li key=${i} style=${`--i:${i}`}><${Face} m=${m}/><span>${m?.name}</span><b>${x.name ? html`<${Avatar} i=${x.avatar}/>${x.name}<small>${x.c} מתוך ${x.of}</small>` : 'אף אחד, הפעם'}</b></li>`; })}</ul></section>`;
 function Ceremony({ v }) {
   const P = v.podium, names = ['', 'מקום שלישי', 'מקום שני', '', '', ''];
-  if (v.step >= 5) return html`<section class="scene titles"><h2>התארים של הערב</h2><ul>${v.titles.map((t, i) => html`<li key=${i} style=${`--i:${i}`}><${Avatar} i=${t.avatar}/><div><b>${t.title}</b><span>${t.name}</span><small>${t.why}</small></div></li>`)}</ul></section>`;
+  if (v.step >= 6) return html`<section class="scene bd" key="crew"><p class="eyebrow">ומה עם מי שכבר ידע את התשובות?</p><h2>הטבלה של הגרעינרים</h2><${Board} rows=${v.crew} final/></section>`;
+  if (v.step === 5) return html`<section class="scene titles"><h2>התארים של הערב</h2><ul>${v.titles.map((t, i) => html`<li key=${i} style=${`--i:${i}`}><${Avatar} i=${t.avatar}/><div><b>${t.title}</b><span>${t.name}</span><small>${t.why}</small></div></li>`)}</ul></section>`;
   return html`<section class=${`scene cer st${v.step}`}>${v.step === 0 && html`<div class="cer0"><p class="eyebrow">נגמרו השאלות</p><h2>הרגע שחיכיתם לו</h2></div>`}
     ${v.step === 3 && html`<p class="drum big">אלוף הקומונה הוא<i>.</i><i>.</i><i>.</i></p>`}${(v.step === 1 || v.step === 2) && html`<p class="eyebrow">${names[v.step]}</p>`}${v.step === 4 && html`<p class="eyebrow win">אלוף הקומונה!</p>`}
     ${v.step > 0 && html`<div class="podium">${[1, 0, 2].map(k => html`<div key=${k} class=${`pd p${k + 1}${P[k] ? ' in' : ''}`}>${P[k] && html`<div class="who"><${Avatar} i=${P[k].avatar}/><b>${P[k].name}</b><span>${fmt(P[k].score)}</span></div>`}<div class="block">${k + 1}</div></div>`)}</div>`}</section>`;
@@ -93,7 +94,7 @@ export function Stage({ v, sound, onZero, ev }) {
     if (p === 'howto') howtoSound(v.step); else howtoStop();
     if (p === 'round') play('place'); else if (p === 'intro') play(v.q.gold ? 'gold' : 'whoosh'); else if (p === 'question') play('open'); else if (p === 'votes') play('close');
     else if (p === 'suspense') play('drum'); else if (p === 'reveal') { play('reveal'); if (v.fire?.length) setTimeout(() => play('fire'), 700); } else if (p === 'board' || p === 'summary') play('board');
-    else if (p === 'ceremony') { if (v.step === 4) { play('win'); confetti(9000); } else if (v.step === 5) play('gold'); else if (v.step === 3) play('drum'); else play('place'); }
+    else if (p === 'ceremony') { if (v.step === 4) { play('win'); confetti(9000); } else if (v.step >= 5) play('gold'); else if (v.step === 3) play('drum'); else play('place'); }
   }, [v.key]);
   const scene = v.phase === 'lobby' ? html`<${Lobby} v=${v}/>` : v.phase === 'howto' ? html`<${Howto} key=${v.key} step=${v.step}/>` : v.phase === 'round' ? html`<section class="scene round" key=${v.key}><p class="eyebrow">סבב ${v.round.n} מתוך ${v.round.of}</p><${Marquee} cls="xl"><h2>${v.round.name}</h2></${Marquee}><p class="sub">${v.round.desc}</p></section>`
     : v.phase === 'intro' ? html`<${Intro} key=${v.key} v=${v}/>` : ['question', 'votes', 'suspense', 'reveal'].includes(v.phase) ? html`<${Question} key=${'q' + v.q.n} v=${v} sound=${sound} onZero=${onZero}/>`

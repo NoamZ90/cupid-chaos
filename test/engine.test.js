@@ -134,3 +134,24 @@ test('שני שחקנים בלבד לא תוקעים את הטקס; מאגר ה�
   const g = game([Q('a')], ['א', 'ב']); g.play([1, 0]); g.next(); g.next(); g.next(); assert.equal(g.s.step, 2);
   assert.ok(QUESTIONS.length >= 8); assert.equal(new Set(QUESTIONS.map(q => q.id)).size, QUESTIONS.length); for (const q of QUESTIONS) assert.equal(cleanQuestion(q, { members: MEMBERS, rounds: ROUNDS }, q.id).problem, null);
 });
+
+test('גרעינרים: טבלה נפרדת שלא משפיעה על המשפחות', () => {
+  const m = Q('m', { type: 'majority', correct: null }), g = game([...many(1), m], ['א', 'ב']); const s = g.s;
+  MEMBERS.slice(0, 3).map(m => m.id).forEach((self, i) => G.join(s, { name: 'ג' + i, avatar: 1, self }, { id: 'p' + (i + 2), token: 'x' + i }, 9));
+  g.open(); [2, 3, 4].forEach(i => g.act(i, { t: 'answer', i: i === 4 ? 0 : 1 })); g.wait(10000); g.act(0, { t: 'answer', i: 1 }); g.finish();
+  assert.deepEqual(G.ranking(s).map(p => p.id), ['p0', 'p1']); assert.equal(g.P(0).rank, 1); assert.equal(g.P(2).rank, 1); assert.ok(g.P(2).score > g.P(0).score);
+  g.next(); assert.deepEqual(G.view(s, 'screen', null, 0).ranks.map(r => r.id), ['p0', 'p1']);
+  const fam = [g.P(0).score, g.P(1).score]; g.act(4, { t: 'card', card: 'steal' }); assert.equal(g.P(4).score, 200); assert.deepEqual([g.P(0).score, g.P(1).score], fam);
+  assert.throws(() => g.act(3, { t: 'card', card: 'steal' }), /מהמקום הראשון/);
+  g.open(); [2, 3, 4].forEach(i => g.act(i, { t: 'answer', i: 3 })); g.act(0, { t: 'answer', i: 2 }); g.finish();
+  assert.deepEqual(s.cur.correct, [2]); assert.equal(g.P(2).last.ok, false); assert.equal(g.P(0).last.ok, true);
+  g.host({ t: 'finish' }); assert.ok(s.titles.every(t => ['p0', 'p1'].includes(t.pid)));
+  while (s.step < 4) s.step === 3 ? g.wait(3000) : g.next();
+  assert.equal(G.view(s, 'screen', null, 0).podium[0].id, 'p0'); assert.equal(G.view(s, 'player', 'p2', 0).me.score, null);
+  g.next(); assert.equal(G.view(s, 'screen', null, 0).crew, undefined); g.next(); assert.equal(s.step, 6);
+  assert.equal(G.view(s, 'screen', null, 0).crew.length, 3); assert.equal(G.view(s, 'player', 'p2', 0).me.crew, true); assert.ok(G.view(s, 'player', 'p2', 0).me.rank); g.next(); assert.equal(s.step, 6);
+});
+test('חדר עם גרעינרים בלבד: טבלה אחת רגילה', () => {
+  const g = game(many(1), []); MEMBERS.slice(0, 2).map(m => m.id).forEach((self, i) => G.join(g.s, { name: 'ג' + i, avatar: 1, self }, { id: 'p' + i, token: 'x' + i }, 9));
+  g.play([1, 0]); assert.equal(G.ranking(g.s).length, 2); assert.equal(G.lastStep(g.s), 5);
+});

@@ -24,7 +24,7 @@ export function Join({ v, send, note }) {
     <button class="btn big" disabled=${!name.trim()}>הלאה</button></form></main>`;
   return html`<main class="phone joinf" key="s2"><h1 class="disp">${name.trim()}, מאיפה באת?</h1><form onSubmit=${e => { e.preventDefault(); if (!ok) return; play('tap'); send({ t: 'join', name, avatar: av, ...(crew ? { self: who } : { family: who }) }); }}>
     <div class="seg" role="group" aria-label="משפחה או גרעינר"><button type="button" aria-pressed=${!crew} onClick=${() => { setCrew(false); setWho(null); }}>משפחה מאמצת</button><button type="button" aria-pressed=${crew} onClick=${() => { setCrew(true); setWho(null); }}>אני גרעינר/ית</button></div>
-    <p class="dimt">${crew ? 'משחקים בתור אחד מהקומונה. בשאלות עליך לא מתחרים, כי זה לא כוחות.' : 'מאיזו משפחה הגעת?'}</p>
+    <p class="dimt">${crew ? 'לגרעינרים יש טבלה משלהם, בנפרד מהמשפחות. בשאלות עליך לא מתחרים.' : 'מאיזו משפחה הגעת?'}</p>
     <div class="fams" key=${crew}>${v.members.map(m => { const t = crew && taken.includes(m.id); return html`<button type="button" key=${m.id} disabled=${t} aria-pressed=${who === m.id} onClick=${() => { setWho(m.id); play('tap'); }}>${crew ? html`<${Face} m=${m}/><b>${m.name}</b><small>${t ? 'כבר במשחק' : 'זה/ו אני'}</small>` : html`<b>${m.family}</b><small>של ${m.name}</small>`}</button>`; })}</div>
     <p class="err" role="alert">${note?.bad ? note.text : v.locked ? 'ההצטרפות נעולה כרגע. בקשו מהמנחה לפתוח' : ''}</p><button class="btn big" disabled=${!ok}>אני בפנים</button><button type="button" class="link" onClick=${() => setStep(1)}>חזרה לשם ולדמות</button></form></main>`;
 }
@@ -55,7 +55,7 @@ function Result({ v }) {
 }
 function Body({ v, send }) {
   const { me, q, phase } = v;
-  if (phase === 'lobby') return html`<div class="wait"><${Avatar} i=${me.avatar} cls="xl"/><h2>${me.name}, איזה כיף שבאת</h2><p>${me.self ? 'משחקים בתור הקומונה. בהצלחה מול המשפחות.' : me.member ? html`מייצגים את ${me.member.family}, אבל כל אחד לעצמו.` : ''}</p><p class="dimt">המשחק יתחיל כשהמנחה ילחץ. בינתיים, חפשו את השם שלכם על המסך.</p></div>`;
+  if (phase === 'lobby') return html`<div class="wait"><${Avatar} i=${me.avatar} cls="xl"/><h2>${me.name}, איזה כיף שבאת</h2><p>${me.self ? 'מתחרים רק מול הגרעינרים האחרים. הטבלה שלכם נחשפת בסוף.' : me.member ? html`מייצגים את ${me.member.family}, אבל כל אחד לעצמו.` : ''}</p><p class="dimt">המשחק יתחיל כשהמנחה ילחץ. בינתיים, חפשו את השם שלכם על המסך.</p></div>`;
   if (phase === 'howto') return html`<${PhoneHowto} key=${v.step} step=${v.step}/>`;
   if (phase === 'round') return html`<div class="wait"><p class="eyebrow">סבב ${v.round.n} מתוך ${v.round.of}</p><h2>${v.round.name}</h2><p>${v.round.desc}</p></div>`;
   if (phase === 'intro') return html`<div class=${'wait' + (q.gold ? ' goldy' : '')}><p class="eyebrow">שאלה ${q.n}</p><h2>${q.gold ? 'שאלת זהב! הכול כפול' : q.bet ? 'כמה מסכנים?' : q.label}</h2>${me.mine && html`<p class="mine">זו השאלה שלך! תשובה נכונה על ${q.member.name} שווה בונוס</p>`}${q.bet && html`<div class="bets">${[100, 250, 500].map(n => html`<button key=${n} aria-pressed=${me.bet === n} disabled=${n > me.score} onClick=${() => { play('tap'); send({ t: 'bet', n: me.bet === n ? 0 : n }); }}>${n}</button>`)}</div><p class="dimt">${me.score < 100 ? 'אין לך מספיק נקודות להימור, אבל אפשר לענות כרגיל' : me.bet ? `צדקת? עוד ${me.bet}. טעית? פחות ${me.bet}` : 'אפשר גם לא להמר'}</p>`}</div>`;
@@ -66,14 +66,14 @@ function Body({ v, send }) {
   if (phase === 'question') return html`<${Pad} key=${q.n} v=${v} send=${send}/>`;
   if (phase === 'votes' || phase === 'suspense') return html`<div class="wait"><h2>${phase === 'suspense' ? 'והתשובה היא…' : 'ההצבעה נסגרה'}</h2><${RevealIn} q=${q}/>${me.answer != null ? html`<div class=${`tile c${me.answer} mine-t`}><span class="lt">${LETTERS[me.answer]}</span><span class="tx">${q.options[me.answer].text}</span></div>` : html`<p>לא הספקת לענות הפעם</p>`}<p class="dimt">העיניים על המסך הגדול</p></div>`;
   if (phase === 'reveal') return html`<${Result} v=${v}/>`;
-  if (phase === 'board') return html`<div class="wait">${me.rank ? html`<p class="eyebrow">המקום שלך</p><strong class="rankbig">${me.rank}</strong><p><${Delta} d=${me.delta}/></p><p>${me.gap ? html`<b>${fmt(me.gap)}</b> נקודות מהמקום הראשון` : 'את/ה במקום הראשון. כולם רוצים לגנוב לך'}</p>` : html`<h2>הדירוג מוסתר</h2><p>אף אחד לא יודע מי מוביל</p>`}</div>`;
+  if (phase === 'board') return html`<div class="wait">${me.rank ? html`<p class="eyebrow">${me.crew ? 'המקום שלך בין הגרעינרים' : 'המקום שלך'}</p><strong class="rankbig">${me.rank}</strong><p><${Delta} d=${me.delta}/></p><p>${me.gap ? html`<b>${fmt(me.gap)}</b> נקודות מהמקום הראשון` : me.crew ? 'את/ה במקום הראשון בין הגרעינרים' : 'את/ה במקום הראשון. כולם רוצים לגנוב לך'}</p>` : html`<h2>הדירוג מוסתר</h2><p>אף אחד לא יודע מי מוביל</p>`}</div>`;
   if (phase === 'summary') { const mine = v.summary.filter(x => x.pid === me.id).map(x => x.memberId); return html`<div class="wait"><h2>${mine.length ? 'יש לך תואר!' : 'סוף הסבב'}</h2><p>${mine.length ? 'אף אחד לא מכיר טוב ממך. תסתכלו על המסך' : 'על המסך: מי מכיר הכי טוב כל גרעינר'}</p></div>`; }
   return html`<${End} v=${v}/>`;
 }
 function End({ v }) {
-  const { me, step } = v; useEffect(() => { if (step === 4 && me.rank === 1) { confetti(7000); buzz([60, 60, 60, 60, 200]); } }, [step]);
-  if (step < 4) return html`<div class="wait"><h2>עכשיו מגלים</h2><p>העיניים על המסך הגדול</p></div>`;
-  return html`<div class="wait">${me.rank === 1 ? html`<h2>אלוף הקומונה זה את/ה!</h2>` : html`<p class="eyebrow">סיימת במקום</p>`}<strong class="rankbig">${me.rank}</strong><p><b>${fmt(me.score)}</b> נקודות</p>${me.titles.map(t => html`<div class="ttl" key=${t.title}><b>${t.title}</b><small>${t.why}</small></div>`)}</div>`;
+  const { me, step } = v; useEffect(() => { if (step === (me.crew ? 6 : 4) && me.rank === 1) { confetti(7000); buzz([60, 60, 60, 60, 200]); } }, [step]);
+  if (me.rank == null) return html`<div class="wait"><h2>עכשיו מגלים</h2><p>${me.crew ? 'קודם המשפחות. הטבלה של הגרעינרים מיד אחרי התארים' : 'העיניים על המסך הגדול'}</p></div>`;
+  return html`<div class="wait">${me.rank === 1 ? html`<h2>${me.crew ? 'מקום ראשון בין הגרעינרים!' : 'אלוף הקומונה זה את/ה!'}</h2>` : html`<p class="eyebrow">${me.crew ? 'סיימת בין הגרעינרים במקום' : 'סיימת במקום'}</p>`}<strong class="rankbig">${me.rank}</strong><p><b>${fmt(me.score)}</b> נקודות</p>${me.titles.map(t => html`<div class="ttl" key=${t.title}><b>${t.title}</b><small>${t.why}</small></div>`)}</div>`;
 }
 function Game({ code, leave }) {
   const [wait, setWait] = useState(null);
@@ -88,7 +88,7 @@ function Game({ code, leave }) {
 }
 export function Play({ v, send, note, online = true }) {
   const me = v.me;
-  return html`<main class=${`phone play ph-${v.phase}`}><header class="me"><${Avatar} i=${me.avatar}/><div><b>${me.name}</b><small>${me.rank ? `מקום ${me.rank}` : ''}${me.rank && me.gap ? ` · ${fmt(me.gap)} מהראשון` : ''}</small></div>${me.streak >= 2 && html`<span class="stk"><${Flame}/>${me.streak}</span>`}<strong>${me.score == null ? '?' : fmt(me.score)}</strong></header>
+  return html`<main class=${`phone play ph-${v.phase}`}><header class="me"><${Avatar} i=${me.avatar}/><div><b>${me.name}</b><small>${me.rank ? `מקום ${me.rank}${me.crew ? ' בגרעינרים' : ''}` : ''}${me.rank && me.gap ? ` · ${fmt(me.gap)} מהראשון` : ''}</small></div>${me.streak >= 2 && html`<span class="stk"><${Flame}/>${me.streak}</span>`}<strong>${me.score == null ? '?' : fmt(me.score)}</strong></header>
     ${me.doubled && ['question', 'votes', 'suspense'].includes(v.phase) && html`<p class="ribbon">כפול או כלום על השאלה הזו</p>`}<section class="body"><${Body} v=${v} send=${send}/></section><${Cards} v=${v} send=${send}/>${note && html`<div class=${'toast' + (note.bad ? ' bad' : '')} role="alert">${note.text}</div>`}${!online && html`<div class="off">החיבור נפל. מתחברים מחדש, הניקוד שמור</div>`}</main>`;
 }
 function App() {

@@ -41,15 +41,23 @@ export function migrate(s) {
   for (const p of Object.values(s?.players || {})) if (typeof p.cards?.double !== 'number') {
     p.armed = p.cards?.double === 'armed'; p.stoleAt = null; p.cards = { double: CARD_USES - (p.armed ? 1 : 0), steal: CARD_USES };
   }
+  if (s?.players) setRanks(s);
   return s;
 }
 
 // ---------- דירוג ----------
-export function ranking(s) {
-  return s.order.map(id => s.players[id]).filter(Boolean).sort((a, b) =>
-    b.score - a.score || b.st.correct - a.st.correct || a.st.ms - b.st.ms || a.joined - b.joined);
-}
-const setRanks = s => ranking(s).forEach((p, i) => { p.rank = i + 1; });
+// הגרעינרים יודעים את התשובות, אז הם בטבלה נפרדת ולא משפיעים על הניקוד של המשפחות.
+// אם אין בחדר אף משפחה (חזרה של הקומונה), כולם בטבלה אחת.
+const hasFamilies = s => Object.values(s.players).some(p => !p.self);
+export const inCrew = (s, p) => !!p.self && hasFamilies(s);
+const sorted = (s, crew) => s.order.map(id => s.players[id]).filter(p => p && inCrew(s, p) === crew).sort((a, b) =>
+  b.score - a.score || b.st.correct - a.st.correct || a.st.ms - b.st.ms || a.joined - b.joined);
+export const ranking = s => sorted(s, false);
+export const crewRanking = s => sorted(s, true);
+const groupOf = (s, p) => sorted(s, inCrew(s, p));
+const setRanks = s => [ranking(s), crewRanking(s)].forEach(list => list.forEach((p, i) => { p.rank = i + 1; }));
+// הטקס מסתיים בתארים, ואם יש גרעינרים אז בטבלה שלהם
+export const lastStep = s => (crewRanking(s).length ? 6 : 5);
 const memberOfFamily = (s, p) => s.members.find(m => m.id === p.family);
 
 // ---------- שחקנים ----------
@@ -113,7 +121,7 @@ function experts(s, r) {
   const mids = new Set(r.qids.map(id => s.questions[id]).filter(q => q.type === 'adopted' && q.memberId && q.done).map(q => q.memberId));
   if (!mids.size) return null;
   return s.members.filter(m => mids.has(m.id)).map(m => {
-    const top = Object.values(s.players).filter(p => p.st.know[m.id]?.c)
+    const top = Object.values(s.players).filter(p => !inCrew(s, p) && p.st.know[m.id]?.c)
       .sort((a, b) => b.st.know[m.id].c - a.st.know[m.id].c || a.st.know[m.id].ms - b.st.know[m.id].ms)[0];
     return { memberId: m.id, pid: top?.id || null, name: top?.name || null, avatar: top?.avatar ?? null,
       c: top ? top.st.know[m.id].c : 0, of: r.qids.filter(id => s.questions[id].memberId === m.id && s.questions[id].done).length };
@@ -129,7 +137,10 @@ function openQuestion(s, now) {
 export function closeQuestion(s, now) {
   if (s.phase !== 'question') return;
   const c = s.cur, q = s.questions[c.qid];
-  c.left = null; c.counts = q.options.map((_, i) => Object.values(c.answers).filter(a => a.i === i).length);
+  c.left = null;
+  // בשאלת הרוב נספרות רק המשפחות, כדי שהגרעינרים לא יקבעו מה התשובה הנכונה
+  const counted = Object.entries(c.answers).filter(([pid]) => q.type !== 'majority' || !inCrew(s, s.players[pid])).map(([, a]) => a);
+  c.counts = q.options.map((_, i) => counted.filter(a => a.i === i).length);
   s.phase = 'votes'; armReveal(s, now);
 }
 // אחרי סגירת ההצבעה החשיפה מגיעה לבד, אלא אם עוד מחכים לתשובת הגרעינר
@@ -158,7 +169,7 @@ function score(s) {
   const right = c.correct = correctSet(s), before = {};
   setRanks(s);
   for (const p of Object.values(s.players)) before[p.id] = p.rank;
-  const n = Object.keys(c.answers).length, hits = Object.values(c.answers).filter(a => right.includes(a.i)).length;
+  const fam = Object.entries(c.answers).filter(([pid]) => !inCrew(s, s.players[pid])), n = fam.length, hits = fam.filter(([, a]) => right.includes(a.i)).length;
   const voided = c.void || (q.type === 'majority' && !right.length);
   for (const p of Object.values(s.players)) {
     const a = c.answers[p.id], bet = Math.min(c.bets[p.id] || 0, p.score), parts = [];
@@ -218,10 +229,10 @@ export function titles(s) {
   best('אלוף שאלות הזהב', p => p.st.gold, v => `${v.toLocaleString('en')} נקודות זהב`);
   return out;
 }
-// שלבי הטקס: 0 פתיחה, 1 שלישי, 2 שני, 3 מתח, 4 מנצח, 5 תארים
+// שלבי הטקס: 0 פתיחה, 1 שלישי, 2 שני, 3 מתח, 4 מנצח, 5 תארים, 6 הטבלה של הגרעינרים
 function ceremonyNext(s, now) {
-  const n = s.order.length;
-  if (s.step >= 5) return;
+  const n = ranking(s).length;
+  if (s.step >= lastStep(s)) return;
   s.step++;
   if (s.step === 1 && n < 3) s.step++;
   if (s.step === 2 && n < 2) s.step++;
@@ -290,7 +301,7 @@ export function cardBlock(s, p, card) {
   if (!CARD_PHASES[card].includes(s.phase)) return { double: 'מפעילים לפני שהשאלה נחשפת', steal: 'זמין בין שאלות' }[card];
   if (card === 'steal') {
     if (p.stoleAt === s.asked) return 'כבר גנבת. אפשר שוב אחרי השאלה הבאה';
-    const top = Math.max(0, ...Object.values(s.players).map(x => x.score));
+    const top = Math.max(0, ...groupOf(s, p).map(x => x.score)); // גונבים רק בתוך הטבלה שלך
     if (!top) return 'עוד אין נקודות לגנוב';
     if (p.score === top) return 'אי אפשר לגנוב מהמקום הראשון';
   }
@@ -300,7 +311,7 @@ function useCard(s, p, card, now) {
   const why = cardBlock(s, p, card);
   if (why) fail(why);
   if (card === 'double') { p.cards.double--; p.armed = true; return [{ kind: 'card', card, name: p.name, avatar: p.avatar }]; }
-  const victim = ranking(s)[0], amount = Math.min(STEAL, victim.score);
+  const victim = groupOf(s, p)[0], amount = Math.min(STEAL, victim.score);
   victim.score -= amount; p.score += amount; p.cards.steal--; p.stoleAt = s.asked;
   setRanks(s);
   return [{ kind: 'steal', name: p.name, avatar: p.avatar, from: victim.name, fromAvatar: victim.avatar, amount }];
@@ -412,9 +423,9 @@ export function view(s, role, id, now) {
   const hidden = s.settings.board === 'hidden';
   if (role === 'player') {
     const p = s.players[id]; if (!p) return { t: 'gone' };
-    const c = s.cur, m = memberOfFamily(s, p), end = s.phase === 'ceremony', showRank = end ? s.step >= 4 : !hidden && s.phase !== 'lobby' && s.phase !== 'howto';
-    const top = Math.max(0, ...Object.values(s.players).map(x => x.score));
-    v.me = { ...row(p), member: pubMember(s, p.self || m?.id), subject: s.phase !== 'intro' && isSubject(s, p), score: end && s.step < 4 ? null : p.score, streak: p.streak, last: ['reveal', 'board'].includes(s.phase) ? p.last : null,
+    const c = s.cur, m = memberOfFamily(s, p), end = s.phase === 'ceremony', crew = inCrew(s, p), endAt = crew ? 6 : 4, showRank = end ? s.step >= endAt : !hidden && s.phase !== 'lobby' && s.phase !== 'howto';
+    const top = Math.max(0, ...groupOf(s, p).map(x => x.score));
+    v.me = { ...row(p), crew, member: pubMember(s, p.self || m?.id), subject: s.phase !== 'intro' && isSubject(s, p), score: end && s.step < endAt ? null : p.score, streak: p.streak, last: ['reveal', 'board'].includes(s.phase) ? p.last : null,
       rank: showRank ? p.rank : null, gap: showRank ? top - p.score : null, delta: p.delta,
       cards: Object.fromEntries(Object.keys(p.cards).map(k => [k, { left: p.cards[k], state: k === 'double' && p.armed ? 'armed' : p.cards[k] ? 'ready' : 'used', why: cardBlock(s, p, k) }])),
       answer: (c && isSubject(s, p) ? c.live : c?.answers[id]?.i) ?? null, bet: c?.bets[id] ?? null, doubled: !!c?.doubles[id],
@@ -432,19 +443,20 @@ export function view(s, role, id, now) {
   v.members = s.members.map(m => ({ ...pubMember(s, m.id), count: s.order.filter(x => [s.players[x].family, s.players[x].self].includes(m.id)).length }));
   v.list = s.order.map(x => row(s.players[x]));
   if (s.phase === 'board' && !hidden) { const all = ranking(s).map(boardRow); v.ranks = s.settings.board === 'top5' ? all.slice(0, 5) : all; }
-  if (s.phase === 'reveal') v.fire = Object.values(s.players).filter(p => p.last && (p.last.ok && p.streak >= 3 || p.last.broke && p.last.was >= 3)).sort((a, b) => b.streak - a.streak).slice(0, 4)
+  if (s.phase === 'reveal') v.fire = Object.values(s.players).filter(p => !inCrew(s, p) && p.last && (p.last.ok && p.streak >= 3 || p.last.broke && p.last.was >= 3)).sort((a, b) => b.streak - a.streak).slice(0, 4)
     .map(p => ({ ...row(p), streak: p.last.ok ? p.streak : p.last.was, out: !p.last.ok }));
   if (s.phase === 'summary') v.summary = s.summary;
   if (s.phase === 'ceremony') {
     const R = ranking(s).map(boardRow);
     v.podium = [s.step >= 4 ? R[0] : null, s.step >= 2 ? R[1] || null : null, s.step >= 1 ? R[2] || null : null];
-    v.stepAt = s.stepAt;
+    v.stepAt = s.stepAt; v.lastStep = lastStep(s);
+    if (s.step >= 6) v.crew = crewRanking(s).map(boardRow);
     if (s.step >= 5) { v.titles = s.titles; v.ranks = R; }
   }
   if (role === 'host') {
     const c = s.cur, q = c && s.questions[c.qid];
     v.host = { settings: s.settings, alerts: s.alerts, communeKey: s.communeKey, nextMod: s.phase === 'intro' ? { gold: c.gold, bet: c.bet } : s.nextMod, ri: s.ri,
-      all: ranking(s).map(boardRow),
+      all: ranking(s).map(boardRow), crew: crewRanking(s).map(boardRow),
       secret: q ? { text: q.text, options: q.options.map(o => o.text), correct: q.type === 'live' ? c.live : q.correct, type: q.type, explain: q.explain, member: pubMember(s, q.memberId)?.name } : null,
       plan: s.plan.map((r2, i) => ({ id: r2.id, name: r2.name, n: r2.qids.length, state: i < s.ri ? 'done' : i === s.ri ? 'now' : 'next' })),
       pool: Object.values(s.questions).filter(x => !x.done && x.id !== c?.qid).map(x => ({ id: x.id, text: x.text, type: x.type, label: TYPES[x.type] })) };
